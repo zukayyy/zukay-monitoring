@@ -8,8 +8,17 @@
 
         <workspace>/<username>_hb.txt      counter heartbeat (monoton naik)
         <workspace>/<username>_kick.txt    dibuat saat terdeteksi kick/disconnect
-        <workspace>/<username>_sid.txt     token server (dibaca, untuk anti public server)
-        <workspace>/<username>_job.txt     JobId server saat ini
+        <workspace>/<username>_sid.txt     JobId server saat ini (DITULIS di sini;
+                                           app membacanya untuk anti public server)
+        <workspace>/<username>_target.txt  JobId server tujuan dari app (DIBACA di sini
+                                           sebelum rejoin)
+        <workspace>/<username>_job.txt     JobId server saat ini (cadangan)
+        <workspace>/zukay_who_<Nama>.txt   nama akun + user id (dibaca app untuk
+                                           mengisi label clone otomatis)
+
+    Catatan: nama file identitas memakai NAMA AKUN, bukan package, supaya beberapa clone
+    yang berbagi satu Workspace (Delta/Lime) tetap tidak saling menimpa. Aplikasi Android
+    membaca prefix `zukay_who_`.
 
     Workspace yang dipakai (sama dengan yang dibaca aplikasi):
         /storage/emulated/0/Delta/Workspace/
@@ -75,11 +84,14 @@ local function marker(kind)
     return (cfg.Username or "unknown") .. kind
 end
 
-local HB_FILE   = function() return marker("_hb.txt") end
-local KICK_FILE = function() return marker("_kick.txt") end
-local SID_FILE  = function() return marker("_sid.txt") end
-local JOB_FILE  = function() return marker("_job.txt") end
+local HB_FILE     = function() return marker("_hb.txt") end
+local KICK_FILE   = function() return marker("_kick.txt") end
+local SID_FILE    = function() return marker("_sid.txt") end
+local TARGET_FILE = function() return marker("_target.txt") end
+local JOB_FILE    = function() return marker("_job.txt") end
 
+-- File identitas akun, dikunci dengan nama akun (bukan package) agar aman di Workspace bersama.
+local function whoFile(name) return "zukay_who_" .. tostring(name) .. ".txt" end
 local function allWorkspaces()
     local out = {}
     for _, dir in ipairs(cfg.WorkspaceDirs or {}) do
@@ -180,7 +192,12 @@ local function doRejoin(reason)
     task.wait(cfg.RejoinDelay)
 
     local placeId = game.PlaceId
-    local jobId = game.JobId
+    -- Utamakan server tujuan dari aplikasi (_target.txt = hasil sebar _sid.txt antar clone);
+    -- kalau tidak ada, tetap di server sendiri.
+    local jobId = readAll(TARGET_FILE())
+    if not jobId or jobId == "" then
+        jobId = game.JobId
+    end
     local ok, err = pcall(function()
         if jobId and jobId ~= "" then
             Teleport:TeleportToPlaceInstance(placeId, jobId, LocalPlayer)
@@ -212,8 +229,6 @@ end
 --------------------------------------------------------------------------------
 -- Loop heartbeat
 --------------------------------------------------------------------------------
-local cachedSid = nil
-
 task.spawn(function()
     while getgenv().ZukayMonitorRunning do
         State.counter = State.counter + 1
@@ -221,15 +236,27 @@ task.spawn(function()
         -- _hb.txt: angka monoton; Android membandingkan dengan counter sebelumnya.
         writeAll(HB_FILE(), State.counter)
 
-        -- _job.txt: JobId supaya aplikasi bisa rejoin ke server yang sama.
+        -- _job.txt: JobId cadangan (beberapa versi aplikasi membacanya).
         if game.JobId and game.JobId ~= "" then
             writeAll(JOB_FILE(), game.JobId)
+
+            -- _sid.txt adalah SUMBER anti-public-server: aplikasi membacanya lalu
+            -- menyebarkannya menjadi _target.txt untuk clone lain. Jadi harus DITULIS
+            -- di sini, bukan sekadar dibaca.
+            writeAll(SID_FILE(), game.JobId)
         end
 
-        -- _sid.txt dipakai fitur anti-public-server aplikasi; kita hanya membacanya.
-        cachedSid = cachedSid or readAll(SID_FILE())
+        -- zukay_who_<Nama>.txt: identitas akun. Aplikasi membaca prefix ini untuk mengisi
+        -- CloneData.detectedUsername tanpa perlu cookie atau token sesi apa pun.
+        if LocalPlayer and LocalPlayer.Name then
+            local uid = "?"
+            pcall(function() uid = tostring(LocalPlayer.UserId) end)
+            writeAll(whoFile(LocalPlayer.Name), LocalPlayer.Name .. "\n" .. uid)
+        end
 
-        log("hb", State.counter, "sid:", cachedSid or "-")
+        local target = readAll(TARGET_FILE())
+
+        log("hb", State.counter, "job:", game.JobId or "-", "target:", target or "-")
         task.wait(cfg.HeartbeatInterval)
     end
 end)
