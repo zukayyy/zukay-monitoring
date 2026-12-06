@@ -148,10 +148,12 @@ end
 
 local function writeAll(name, content)
     if not hasWrite then return 0 end
+    -- Buang newline di ujung: app mem-parse isi file sebagai angka/token tunggal.
+    local text = tostring(content):gsub("[\r\n]+$", "")
     local written = 0
     for _, dir in ipairs(allWorkspaces()) do
         if dirExists(dir) then
-            if pcall(writefile, dir .. name, tostring(content)) then
+            if pcall(writefile, dir .. name, text) then
                 written = written + 1
             end
         end
@@ -287,7 +289,8 @@ task.spawn(function()
         State.counter = State.counter + 1
 
         -- _hb.txt: angka monoton; Android membandingkan dengan counter sebelumnya.
-        writeMarker("_hb.txt", State.counter)
+        -- math.floor + %d supaya yang tertulis "3", bukan "3.0" (Lua 5.1 menulis float).
+        writeMarker("_hb.txt", string.format("%d", math.floor(State.counter)))
 
         -- _job.txt: JobId cadangan (beberapa versi aplikasi membacanya).
         if game.JobId and game.JobId ~= "" then
