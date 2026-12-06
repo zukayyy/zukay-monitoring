@@ -23,19 +23,29 @@ game = { PlaceId = 12345, JobId = "job-abc",
 os.execute("rm -f "..testRoot.."*")
 -- Aplikasi menyebarkan server target antar clone lewat _target.txt.
 writefile(testRoot.."akun1_target.txt", "job-target-999\n")
-genv.ZukayConfig = { WorkspaceDirs = { testRoot }, CloneCount = 0 }
+-- Skenario penting: aplikasi memakai label manual "Slot-A" yang BEDA dari LocalPlayer.Name.
+-- Karena markerKey() memakai label itu, script harus tetap menulis penanda untuk "Slot-A".
+genv.ZukayConfig = { Username = "Slot-A", WorkspaceDirs = { testRoot }, CloneCount = 0 }
 dofile("/root/zukay-monitoring/ZukayRejoinMonitor.lua")
 for _, fn in ipairs(scheduled) do fn() end
 local function slurp(n) local fh = io.open(testRoot..n, "r"); if not fh then return nil end local d = fh:read("*a"); fh:close(); return d end
-local hb, job, sid, who = slurp("akun1_hb.txt"), slurp("akun1_job.txt"), slurp("akun1_sid.txt"), slurp("zukay_who_akun1.txt")
+local hb, job, sid = slurp("akun1_hb.txt"), slurp("akun1_job.txt"), slurp("akun1_sid.txt")
+local who = slurp("zukay_who_akun1.txt")
 assert(hb and hb:match("%d"), "_hb.txt harus angka, dapat: "..tostring(hb))
 assert(job == "job-abc", "_job.txt harus JobId, dapat: "..tostring(job))
 assert(sid == "job-abc", "_sid.txt harus JobId server, dapat: "..tostring(sid))
-assert(who and who:match("^akun1"), "zukay_who_akun1.txt harus berisi nama akun, dapat: "..tostring(who))
+-- Identitas kini murni dari cookie di aplikasi: script TIDAK boleh menulis zukay_who_*.txt.
+assert(who == nil, "zukay_who_ harus tidak dibuat lagi, dapat: "..tostring(who))
 print("OK  akun1_hb.txt      =", hb)
 print("OK  akun1_job.txt     =", job)
 print("OK  akun1_sid.txt     =", sid)
-print("OK  zukay_who_akun1.txt =", (who:gsub("%s+$", "")))
+print("OK  zukay_who_akun1.txt = tidak dibuat (identitas dari cookie)")
+
+-- Alias label manual harus ikut tertulis supaya heartbeat terbaca aplikasi (markerKey = label).
+local aliasHb = slurp("Slot-A_hb.txt")
+assert(aliasHb and aliasHb:match("%d"), "Slot-A_hb.txt (alias label) harus ada, dapat: "..tostring(aliasHb))
+print("OK  Slot-A_hb.txt     =", aliasHb)
+
 listeners["gui"]("Disconnected from the server")
 local kick = slurp("akun1_kick.txt")
 assert(kick and #kick > 0, "_kick.txt harus ditulis")

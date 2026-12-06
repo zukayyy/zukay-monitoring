@@ -15,12 +15,19 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/zukayyy/zukay-monitor
 | `<username>_kick.txt` | dibuat saat kick/disconnect | `RejoinCore.runMonitoring` |
 | `<username>_sid.txt` | `game.JobId` server saat ini | `RejoinCore.spreadServerTarget` |
 | `<username>_job.txt` | `game.JobId` (cadangan) | (cadangan rejoin) |
-| `zukay_who_<Nama>.txt` | nama akun + user id | `RejoinCore.detectIdentities` |
 | `<username>_target.txt` | **dibaca** oleh script (bukan ditulis) | dari aplikasi, isi = JobId tujuan |
 
-`<username>` default = nama `LocalPlayer`, jadi harus **sama** dengan username clone yang
-didaftarkan di aplikasi. File identitas `zukay_who_<Nama>.txt` sengaja dikunci dengan **nama
-akun** (bukan package) agar beberapa clone yang berbagi satu Workspace tidak saling menimpa.
+`<username>` = alias penanda. Script menulis untuk **semua** alias yang relevan: `cfg.Username`
+(label manual dari aplikasi) **dan** `LocalPlayer.Name` bila berbeda. Ini penting karena aplikasi
+menamai file penanda dengan `CloneData.markerKey()` = label manual → username hasil deteksi cookie →
+nama package; kalau label manual berbeda dari username Roblox, heartbeat harus tetap terbaca.
+
+Identitas akun TIDAK ditulis oleh script ini: aplikasi membacanya langsung dari cookie
+`.ROBLOSECURITY` tiap clone (lihat `RobloxAccounts`), jadi tidak ada file `zukay_who_` maupun
+pelapor Lua terpisah.
+
+Sesi dijaga per `(PlaceId, JobId)`: inject ulang di server yang sama diabaikan, tetapi setelah
+rejoin/teleport ke server lain monitor otomatis bisa jalan lagi (flag tidak "nyangkut").
 
 ## Folder Workspace
 

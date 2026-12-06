@@ -13,12 +13,15 @@
         <workspace>/<username>_target.txt  JobId server tujuan dari app (DIBACA di sini
                                            sebelum rejoin)
         <workspace>/<username>_job.txt     JobId server saat ini (cadangan)
-        <workspace>/zukay_who_<Nama>.txt   nama akun + user id (dibaca app untuk
-                                           mengisi label clone otomatis)
 
-    Catatan: nama file identitas memakai NAMA AKUN, bukan package, supaya beberapa clone
-    yang berbagi satu Workspace (Delta/Lime) tetap tidak saling menimpa. Aplikasi Android
-    membaca prefix `zukay_who_`.
+    Identitas akun TIDAK ditulis oleh script ini: aplikasi membacanya langsung dari cookie
+    .ROBLOSECURITY milik tiap clone (lihat RobloxAccounts di aplikasi), jadi tidak ada file
+    `zukay_who_` maupun pelapor Lua terpisah.
+
+    Catatan penamaan penanda: aplikasi menamai file penanda dengan `markerKey()` clone, yaitu
+    label manual → username hasil deteksi cookie → nama package. Karena itu script menulis
+    penanda untuk SEMUA alias yang relevan (`cfg.Username` dan `LocalPlayer.Name` bila beda),
+    sehingga heartbeat tetap terbaca berapa pun label yang dipakai di aplikasi.
 
     Workspace yang dipakai (sama dengan yang dibaca aplikasi):
         /storage/emulated/0/Delta/Workspace/
@@ -39,7 +42,10 @@
     Tidak ada key, tidak ada HWID, tidak ada request jaringan.
 ]]
 
-if getgenv().ZukayMonitorRunning then
+-- Sesi dijaga per (PlaceId, JobId): teleport/rejoin ke server lain harus memulai ulang monitor,
+-- sedangkan double-inject di server yang sama diabaikan.
+local sessionKey = tostring(game.PlaceId) .. "|" .. tostring(game.JobId)
+if getgenv().ZukayMonitorRunning and getgenv().ZukaySessionKey == sessionKey then
     warn("[Zukay] Monitor sudah berjalan di sesi ini.")
     return
 end
@@ -65,6 +71,7 @@ if type(getgenv().ZukayConfig) == "table" then
     for k, v in pairs(getgenv().ZukayConfig) do cfg[k] = v end
 end
 getgenv().ZukayMonitorRunning = true
+getgenv().ZukaySessionKey = sessionKey
 
 local function log(...)
     if cfg.Debug then print("[Zukay]", ...) end
@@ -80,18 +87,40 @@ if not hasWrite then
         .. "sehingga Zukay Rejoiner tidak bisa membaca status sesi.")
 end
 
-local function marker(kind)
-    return (cfg.Username or "unknown") .. kind
+-- Service diambil lebih awal karena helper alias penanda butuh Players.LocalPlayer.
+local Players     = game:GetService("Players")
+local Teleport    = game:GetService("TeleportService")
+local GuiService  = game:GetService("GuiService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Semua alias penanda: cfg.Username (label dari aplikasi) DAN nama LocalPlayer. Aplikasi memakai
+-- markerKey() = label manual → username hasil deteksi cookie → package, jadi menulis keduanya
+-- membuat heartbeat tetap terbaca berapa pun label clone di aplikasi.
+local function nameAliases()
+    local out = {}
+    local seen = {}
+    local function add(name)
+        if type(name) == "string" and name ~= "" and not seen[name] then
+            seen[name] = true
+            table.insert(out, name)
+        end
+    end
+    add(cfg.Username)
+    local lp = Players.LocalPlayer
+    if lp and lp.Name then add(lp.Name) end
+    if #out == 0 then add("unknown") end
+    return out
 end
 
-local HB_FILE     = function() return marker("_hb.txt") end
-local KICK_FILE   = function() return marker("_kick.txt") end
-local SID_FILE    = function() return marker("_sid.txt") end
-local TARGET_FILE = function() return marker("_target.txt") end
-local JOB_FILE    = function() return marker("_job.txt") end
+-- Semua file penanda untuk satu jenis (mis. "_hb.txt") pada semua alias.
+local function markerFiles(kind)
+    local out = {}
+    for _, name in ipairs(nameAliases()) do
+        table.insert(out, name .. kind)
+    end
+    return out
+end
 
--- File identitas akun, dikunci dengan nama akun (bukan package) agar aman di Workspace bersama.
-local function whoFile(name) return "zukay_who_" .. tostring(name) .. ".txt" end
 local function allWorkspaces()
     local out = {}
     for _, dir in ipairs(cfg.WorkspaceDirs or {}) do
@@ -156,14 +185,38 @@ local function clearAll(name)
     return touched
 end
 
+-- Tulis satu jenis penanda untuk semua alias ke semua workspace.
+local function writeMarker(kind, content)
+    local written = 0
+    for _, name in ipairs(markerFiles(kind)) do
+        written = written + writeAll(name, content)
+    end
+    return written
+end
+
+-- Baca nilai pertama yang ditemukan dari semua alias satu jenis penanda.
+local function readMarker(kind)
+    for _, name in ipairs(markerFiles(kind)) do
+        local value = readAll(name)
+        if value and value ~= "" then
+            return value
+        end
+    end
+    return nil
+end
+
+-- Hapus satu jenis penanda untuk semua alias.
+local function clearMarker(kind)
+    local touched = 0
+    for _, name in ipairs(markerFiles(kind)) do
+        touched = touched + clearAll(name)
+    end
+    return touched
+end
+
 --------------------------------------------------------------------------------
 -- State & service
 --------------------------------------------------------------------------------
-local Players     = game:GetService("Players")
-local Teleport    = game:GetService("TeleportService")
-local GuiService  = game:GetService("GuiService")
-local LocalPlayer = Players.LocalPlayer
-
 if not cfg.Username then
     cfg.Username = (LocalPlayer and LocalPlayer.Name) or "unknown"
 end
@@ -185,7 +238,7 @@ local function doRejoin(reason)
     State.rejoins = State.rejoins + 1
     State.lastRejoin = os.time()
 
-    writeAll(KICK_FILE(), tostring(os.time()))
+    writeMarker("_kick.txt", tostring(os.time()))
     log("kick marker:", reason or "manual")
 
     if not cfg.AutoRejoin then return end
@@ -194,7 +247,7 @@ local function doRejoin(reason)
     local placeId = game.PlaceId
     -- Utamakan server tujuan dari aplikasi (_target.txt = hasil sebar _sid.txt antar clone);
     -- kalau tidak ada, tetap di server sendiri.
-    local jobId = readAll(TARGET_FILE())
+    local jobId = readMarker("_target.txt")
     if not jobId or jobId == "" then
         jobId = game.JobId
     end
@@ -234,27 +287,19 @@ task.spawn(function()
         State.counter = State.counter + 1
 
         -- _hb.txt: angka monoton; Android membandingkan dengan counter sebelumnya.
-        writeAll(HB_FILE(), State.counter)
+        writeMarker("_hb.txt", State.counter)
 
         -- _job.txt: JobId cadangan (beberapa versi aplikasi membacanya).
         if game.JobId and game.JobId ~= "" then
-            writeAll(JOB_FILE(), game.JobId)
+            writeMarker("_job.txt", game.JobId)
 
             -- _sid.txt adalah SUMBER anti-public-server: aplikasi membacanya lalu
             -- menyebarkannya menjadi _target.txt untuk clone lain. Jadi harus DITULIS
             -- di sini, bukan sekadar dibaca.
-            writeAll(SID_FILE(), game.JobId)
+            writeMarker("_sid.txt", game.JobId)
         end
 
-        -- zukay_who_<Nama>.txt: identitas akun. Aplikasi membaca prefix ini untuk mengisi
-        -- CloneData.detectedUsername tanpa perlu cookie atau token sesi apa pun.
-        if LocalPlayer and LocalPlayer.Name then
-            local uid = "?"
-            pcall(function() uid = tostring(LocalPlayer.UserId) end)
-            writeAll(whoFile(LocalPlayer.Name), LocalPlayer.Name .. "\n" .. uid)
-        end
-
-        local target = readAll(TARGET_FILE())
+        local target = readMarker("_target.txt")
 
         log("hb", State.counter, "job:", game.JobId or "-", "target:", target or "-")
         task.wait(cfg.HeartbeatInterval)
@@ -268,7 +313,7 @@ getgenv().Zukay = {
     Rejoin = function() doRejoin("manual") end,
     Stop = function()
         getgenv().ZukayMonitorRunning = nil
-        clearAll(HB_FILE())
+        clearMarker("_hb.txt")
         print("[Zukay] Monitor dihentikan.")
     end,
     Status = function()
