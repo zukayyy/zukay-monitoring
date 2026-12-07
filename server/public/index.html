@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zukay Heartbeat</title>
+<style>
+:root {
+  --bg:#0e1626; --panel:#13203a; --card:#182233; --stroke:#2b3a50;
+  --text:#e4eaf2; --muted:#aab6c6; --dim:#8492a6; --accent:#35e0a1;
+  --red:#ff5c6c; --amber:#fbbf24; --cyan:#4fc3f7;
+}
+* { box-sizing: border-box; }
+body { margin:0; padding:20px; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); font-size:16px; }
+h1 { font-size:24px; margin:0 0 6px; letter-spacing:.04em; }
+.sub { color:var(--muted); font-size:14px; margin-bottom:20px; }
+.topbar { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:22px; flex-wrap:wrap; gap:12px; }
+.stats { display:flex; gap:16px; }
+.stat { background:var(--card); padding:10px 16px; border-radius:10px; border:1px solid var(--stroke); }
+.stat .n { font-size:22px; font-weight:bold; color:var(--accent); }
+.stat .l { font-size:12px; color:var(--muted); }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; }
+.device { background:var(--card); border-radius:14px; border:1px solid var(--stroke); overflow:hidden; }
+.device .hd { padding:14px 16px; background:var(--panel); cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+.device .hd h2 { font-size:17px; margin:0; }
+.device .hwid { font-family:monospace; font-size:12px; color:var(--dim); margin-top:4px; }
+.badge { font-size:11px; padding:4px 10px; border-radius:999px; font-weight:bold; }
+.badge.online { background:rgba(53,224,161,.18); color:var(--accent); }
+.badge.offline { background:rgba(255,92,108,.18); color:var(--red); }
+.accounts { padding:14px 16px; }
+.acc { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--stroke); }
+.acc:last-child { border-bottom:none; }
+.acc .name { font-weight:bold; font-size:15px; }
+.acc .pkg { font-family:monospace; font-size:12px; color:var(--cyan); margin-top:2px; }
+.acc .meta { font-size:12px; color:var(--muted); margin-top:4px; }
+.acc .kick { font-size:12px; color:var(--red); }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+.dot.on { background:var(--accent); }
+.dot.off { background:var(--red); }
+.empty { color:var(--dim); text-align:center; padding:60px; font-size:15px; }
+.section-title { font-size:18px; font-weight:bold; margin:30px 0 12px; color:var(--accent); }
+.events { background:var(--card); border-radius:12px; border:1px solid var(--stroke); overflow:hidden; }
+.ev { padding:10px 16px; border-bottom:1px solid var(--stroke); font-size:14px; display:flex; gap:10px; }
+.ev:last-child { border-bottom:none; }
+.ev .t { color:var(--dim); font-family:monospace; font-size:12px; min-width:90px; }
+.ev .type { min-width:80px; font-weight:bold; }
+.ev .type.login { color:var(--accent); }
+.ev .type.disconnect { color:var(--red); }
+.ev .type.offline { color:var(--amber); }
+.ev .type.session { color:var(--cyan); }
+.chevron { color:var(--muted); transition:transform .2s; }
+.device.open .chevron { transform:rotate(90deg); }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <h1>Zukay Heartbeat Monitor</h1>
+    <div class="sub" id="sub">Memuat…</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="n" id="st-dev">0</div><div class="l">Device Online</div></div>
+    <div class="stat"><div class="n" id="st-acc">0</div><div class="l">Akun Aktif</div></div>
+    <div class="stat"><div class="n" id="st-kick">0</div><div class="l">Disconnect</div></div>
+  </div>
+</div>
+<div class="section-title">Devices</div>
+<div class="grid" id="grid"></div>
+<div class="section-title">Event Terbaru</div>
+<div class="events" id="evlist"></div>
+<script src="/app.js"></script>
+</body>
+</html>

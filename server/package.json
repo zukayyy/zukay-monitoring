@@ -1,0 +1,8 @@
+{
+  "name": "zukay-heartbeat-server",
+  "version": "1.0.0",
+  "description": "Heartbeat + disconnect tracker untuk Zukay Rejoiner",
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "dev": "node --watch server.js" }
+}

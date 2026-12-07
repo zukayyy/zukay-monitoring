@@ -1,1 +1,4 @@
-*.luac
+node_modules/
+server/data/
+server/server.log
+*.bak
